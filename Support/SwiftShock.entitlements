@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Entitlements placeholder, intentionally not wired to the Xcode app target (CODE_SIGN_ENTITLEMENTS):
+     the IPA stays unsigned and SideStore/AltStore sign it on the phone. Free Apple IDs cannot use push,
+     App Groups or Associated Domains anyway, and Keychain (Valet) works with the default access group. -->
+<plist version="1.0">
+<dict>
+</dict>
+</plist>

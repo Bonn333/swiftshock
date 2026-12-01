@@ -1,0 +1,1 @@
+{"type":"Validation.Error","title":"One or more validation errors occurred","status":400,"errors":{"Shocks[0].Duration":["The field Duration must be between 300 and 65535."]}}

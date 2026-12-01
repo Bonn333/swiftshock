@@ -1,0 +1,80 @@
+# SwiftShockKit (Packages/SwiftShockKit) unit tests on macOS (Xcode), started by hand only; run the tests locally
+# first (Xcode ⌘U or scripts/test.sh). The FlatBuffers codegen check
+# runs on every push and PR; it only needs flatc, so it stays on a Linux runner (1x).
+name: kit-tests
+
+on:
+  push:
+    branches: [main]
+    paths: ["Packages/SwiftShockKit/**", ".github/workflows/kit-tests.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["Packages/SwiftShockKit/**", ".github/workflows/kit-tests.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: Packages/SwiftShockKit
+
+jobs:
+  test:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select newest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Cache .build
+        uses: actions/cache@v6
+        with:
+          path: Packages/SwiftShockKit/.build
+          key: kit-build-macos-${{ hashFiles('Packages/SwiftShockKit/Package.swift', 'Packages/SwiftShockKit/Package.resolved') }}
+          restore-keys: |
+            kit-build-macos-
+
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test --skip-build
+
+  # The generated FlatBuffers code is committed; fail if it no longer matches Schemas + flatc.
+  flatbuffers-codegen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true # Schemas + SchemasG1 (public repo)
+
+      - name: Install flatc (same version as FLATC_VERSION in scripts/generate-flatbuffers.sh)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/flatc.zip" "https://github.com/google/flatbuffers/releases/download/v25.12.19/Linux.flatc.binary.g%2B%2B-13.zip"
+          echo "9f87066dc5dfa7fe02090b55bab5f3e55df03e32c9b0cdf229004ade7d091039  $RUNNER_TEMP/flatc.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/flatc.zip" -d "$RUNNER_TEMP/flatc"
+          chmod +x "$RUNNER_TEMP/flatc/flatc"
+          echo "FLATC=$RUNNER_TEMP/flatc/flatc" >> "$GITHUB_ENV"
+
+      - name: Regenerate and compare
+        run: |
+          scripts/generate-flatbuffers.sh
+          git status --porcelain -- Sources/SwiftShockLocalG1 Sources/SwiftShockLocalG2
+          test -z "$(git status --porcelain -- Sources/SwiftShockLocalG1 Sources/SwiftShockLocalG2)" \
+            || { echo "::error::Generated FlatBuffers code is stale; run scripts/generate-flatbuffers.sh"; exit 1; }

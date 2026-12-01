@@ -1,0 +1,81 @@
+# Xcode build on macOS: builds SwiftShock.xcworkspace (scheme SwiftShock) with xcodebuild via
+# scripts/xcode-ipa.sh into an unsigned IPA, published as a GitHub Release on v* tags. Runs by hand or on
+# v* tags.
+# Trigger: gh workflow run ios-macos.yml
+name: ios-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner image (macos-26 = newest GA Xcode 26.x, xcode-27 = Xcode 27 preview)"
+        type: choice
+        options: [macos-26, xcode-27]
+        default: macos-26
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # GitHub Release on tags
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # build number = commit count (scripts/generate.sh)
+          submodules: true # FlatBuffers schemas in Packages/SwiftShockKit (their license is shown in About)
+
+      - name: Select newest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest # the xcode-27 image only has a beta, so not latest-stable
+
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          echo "iOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+          swift --version
+
+      - name: Build unsigned IPA (Release)
+        run: |
+          # Runs scripts/generate.sh (BuildInfo, licenses, Info.plist), then xcodebuild on the workspace.
+          export SWIFTSHOCK_DIST="$RUNNER_TEMP/out"
+          scripts/xcode-ipa.sh release
+          # Name the file after the version and build number of the built app (as About shows them) and the commit.
+          PLIST=.build/xcode-ipa/stage/Payload/SwiftShock.app/Info.plist
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          IPA="SwiftShock-$VERSION-$BUILD-$(git rev-parse --short=7 HEAD).ipa"
+          mv "$SWIFTSHOCK_DIST/SwiftShock.ipa" "$SWIFTSHOCK_DIST/$IPA"
+          echo "IPA=$SWIFTSHOCK_DIST/$IPA" >> "$GITHUB_ENV"
+
+      - name: Upload IPA (as the .ipa file itself, not a zip)
+        uses: actions/upload-artifact@v7
+        with:
+          # archive: false uploads the single file unzipped; the artifact is named after the file.
+          path: ${{ env.IPA }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcodebuild-log
+          path: |
+            .build/xcode-ipa/xcodebuild.log
+            .build/xcode-generate.log
+          if-no-files-found: ignore
+
+      - name: GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: ${{ env.IPA }}

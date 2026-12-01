@@ -1,0 +1,7 @@
+// Version and build number for the Xcode app target. Xcode's generated Info.plist keys would
+// otherwise override the values scripts/generate.sh writes into Support/Info.plist.
+// The scheme's build pre-action writes the real values (VERSION file, git commit count) to
+// .build/xcode-version.xcconfig; these defaults apply only before the first build.
+MARKETING_VERSION = 0.0.0
+CURRENT_PROJECT_VERSION = 0
+#include? "../.build/xcode-version.xcconfig"

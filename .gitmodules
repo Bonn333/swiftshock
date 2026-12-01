@@ -1,0 +1,6 @@
+[submodule "Packages/SwiftShockKit/Schemas"]
+	path = Packages/SwiftShockKit/Schemas
+	url = https://github.com/OpenShock/flatbuffers-schemas.git
+[submodule "Packages/SwiftShockKit/SchemasG1"]
+	path = Packages/SwiftShockKit/SchemasG1
+	url = https://github.com/OpenShock/flatbuffers-schemas.git
